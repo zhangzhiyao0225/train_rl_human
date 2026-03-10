@@ -1,0 +1,15 @@
+Metadata-Version: 2.1
+Name: neobot
+Version: 0.0.0
+Author: 
+License: BSD-3-Clause
+License-File: LICENSE
+Requires-Dist: isaacgym
+Requires-Dist: matplotlib
+Requires-Dist: tensorboard
+Requires-Dist: setproctitle
+Requires-Dist: easydict
+Requires-Dist: lxml
+Requires-Dist: open3d
+Requires-Dist: rich
+Requires-Dist: numpy==1.23

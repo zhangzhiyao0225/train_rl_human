@@ -1,0 +1,9 @@
+isaacgym
+matplotlib
+tensorboard
+setproctitle
+easydict
+lxml
+open3d
+rich
+numpy==1.23
