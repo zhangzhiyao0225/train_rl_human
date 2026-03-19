@@ -30,10 +30,51 @@ class NeobotBeta(VecEnv):
         self._get_rigid_body_indices()
         self.gym.prepare_sim(self.sim)
         self._init_buffer()
+        #zzy arm
+        self.ref_dof_pos[:] = self.default_dof_pos
+        self._get_arm_dof_indices() 
+
+        self.arm_freeze_steps = int(0.5 / self.dt)   # 冻结0.5秒，你可改 0.2~1.0
+        self.arm_freeze_cnt = torch.zeros(
+            (self.num_envs,), device=self.device, dtype=torch.long, requires_grad=False
+        )
+        #zzy arm
         self._init_viewer()
         self._prepare_rewards()
         self._reset_idx(all_envs=True)
         self._compute_observations()
+    
+    # zzy arm
+    def _get_arm_dof_indices(self):
+        name2id = {n: i for i, n in enumerate(self.dof_names)}
+
+        self.l_shoulder_pitch_idx = name2id["left_shoulder_pitch_joint"]
+        self.r_shoulder_pitch_idx = name2id["right_shoulder_pitch_joint"]
+        self.l_shoulder_roll_idx  = name2id["left_shoulder_roll_joint"]
+        self.r_shoulder_roll_idx  = name2id["right_shoulder_roll_joint"]
+
+        self.l_shoulder_yaw_idx   = name2id["left_shoulder_yaw_joint"]
+        self.r_shoulder_yaw_idx   = name2id["right_shoulder_yaw_joint"]
+
+        self.l_elbow_idx          = name2id["left_elbow_pitch_joint"]
+        self.r_elbow_idx          = name2id["right_elbow_pitch_joint"]
+
+        self.arm_dof_idx = torch.tensor(
+            [
+                self.l_shoulder_pitch_idx,
+                self.r_shoulder_pitch_idx,
+                self.l_shoulder_roll_idx,
+                self.r_shoulder_roll_idx,
+                self.l_shoulder_yaw_idx,     
+                self.r_shoulder_yaw_idx,     
+                self.l_elbow_idx,
+                self.r_elbow_idx,
+            ],
+            device=self.device,
+            dtype=torch.long,
+            requires_grad=False,
+        )
+    #zzy arm
 
     def step(
         self, actions: torch.Tensor
@@ -75,22 +116,21 @@ class NeobotBeta(VecEnv):
 
         # Run simulation
         for _ in range(self.cfg.control.decimation):
-            self.pd_target = (
-                self.action * self.cfg.control.action_scale + self.default_dof_pos
-            )
+
+            ## zzy arm 屏蔽下方，修改
+            # self.pd_target = (
+            #     self.action * self.cfg.control.action_scale + self.default_dof_pos
+            # )
+            self.pd_target = self.action * self.cfg.control.action_scale + self.default_dof_pos
+            self.pd_target[:, self.arm_dof_idx] = self.ref_dof_pos[:, self.arm_dof_idx]
+
             self.torque = torch.clip(
-                (
-                    self.p_gain * (self.pd_target - self.dof_pos)
-                    - self.d_gain * self.dof_vel
-                ),
+                self.p_gain * (self.pd_target - self.dof_pos) - self.d_gain * self.dof_vel,
                 -self.torque_limit,
                 self.torque_limit,
             )
 
-            self.gym.set_dof_actuation_force_tensor(
-                self.sim, gymtorch.unwrap_tensor(self.torque)
-            )
-
+            self.gym.set_dof_actuation_force_tensor(self.sim, gymtorch.unwrap_tensor(self.torque))
             self.gym.simulate(self.sim)
             self.gym.fetch_results(self.sim, True)
             self.gym.refresh_dof_state_tensor(self.sim)
@@ -98,6 +138,28 @@ class NeobotBeta(VecEnv):
             if self.enable_viewer_sync and self.viewer is not None:
                 self.gym.sync_frame_time(self.sim)
 
+            #下面原来是放开的
+            # self.torque = torch.clip(
+            #     (
+            #         self.p_gain * (self.pd_target - self.dof_pos)
+            #         - self.d_gain * self.dof_vel
+            #     ),
+            #     -self.torque_limit,
+            #     self.torque_limit,
+            # )
+
+            # self.gym.set_dof_actuation_force_tensor(
+            #     self.sim, gymtorch.unwrap_tensor(self.torque)
+            # )
+
+            # self.gym.simulate(self.sim)
+            # self.gym.fetch_results(self.sim, True)
+            # self.gym.refresh_dof_state_tensor(self.sim)
+
+            # if self.enable_viewer_sync and self.viewer is not None:
+            #     self.gym.sync_frame_time(self.sim)
+            
+            ## zzy arm 
         # Refresh basic simulation buffer
         self.gym.refresh_actor_root_state_tensor(self.sim)
         self.gym.refresh_net_contact_force_tensor(self.sim)
@@ -144,7 +206,7 @@ class NeobotBeta(VecEnv):
             self.reset_buf.clone(),
             self.extra,
         )
-
+    
     def reset(self, env_ids: Union[list, torch.Tensor], all_envs=False):
         self._reset_idx(env_ids, all_envs=all_envs)
         self.step(
@@ -1371,6 +1433,11 @@ class NeobotBeta(VecEnv):
         # Remeber to reset the observation history buffers, which is outside the RL environment in neobot.
 
     def _compute_observations(self):
+        # zzy arm
+            # action used in obs: make it consistent with execution
+        action_obs = self.action.clone()
+        action_obs[:, self.arm_dof_idx] = self.ref_action[:, self.arm_dof_idx]
+        # zzy arm
         self.privileged_obs_buf[:] = torch.cat(
             (
                 self.sin_pos.unsqueeze(1),  # 1
@@ -1378,7 +1445,10 @@ class NeobotBeta(VecEnv):
                 self.commands * self.commands_scale,  # 3
                 self.q * self.obs_scales.dof_pos,  # 21
                 self.q_dot * self.obs_scales.dof_vel,  # 21
-                self.action,  # 21
+                # zzy arm
+                # self.action,  # 21
+                action_obs,
+                # zzy arm
                 # diff,  # 21
                 self.pos_diff,
                 self.base_lin_vel * self.obs_scales.lin_vel,  # 3
@@ -1401,7 +1471,10 @@ class NeobotBeta(VecEnv):
                 self.commands * self.commands_scale,  # 3
                 self.q * self.obs_scales.dof_pos,  # 21
                 self.q_dot * self.obs_scales.dof_vel,  # 21
-                self.action,  # 21
+                # zzy arm
+                # self.action,  # 21
+                action_obs,
+                # zzy arm
                 self.base_ang_vel * self.obs_scales.ang_vel,  # 3
                 self.projected_gravity * self.obs_scales.gravity,  # 3
             ),
@@ -1473,6 +1546,20 @@ class NeobotBeta(VecEnv):
         self.stand_command = torch.norm(self.commands, dim=1) <= self.stand_threshold
         # Update simulation buffers
 
+        #zzy arm 0228
+        # zzy arm 0228
+        cmd_norm = torch.norm(self.commands[:, :3], dim=1)
+        arm_idle = cmd_norm < (self.stand_threshold * 0.7)
+
+        # 触发 freeze
+        self.arm_freeze_cnt[arm_idle] = self.arm_freeze_steps
+
+        # 递减一次（只减一次）
+        self.arm_freeze_cnt -= 1
+        self.arm_freeze_cnt.clamp_(min=0)
+        # zzy arm 0228
+        #zzy arm 0228
+
         self._update_gait_phase()
         self.q[:] = self.dof_pos - self.default_dof_pos
         self.q_dot[:] = self.dof_vel
@@ -1503,6 +1590,7 @@ class NeobotBeta(VecEnv):
             self.common_step_counter % self.push_intervel_step == 0
         ):
             self._push_robots()
+        
 
     def _buffer_update_callback(self):
         """
@@ -1535,6 +1623,13 @@ class NeobotBeta(VecEnv):
         self.feet_euler_xyz[:, 1, :] = utils.get_euler_xyz_tensor(
             self.feet_quat[:, 1, :]
         )
+        # zzy arm
+        self.phase_length_buf[env_ids] = 0
+        self.traj_phase[env_ids] = 0.0
+        self.ref_action[env_ids] = 0.0
+        self.ref_dof_pos[env_ids] = self.default_dof_pos[env_ids]
+        self.arm_freeze_cnt[env_ids] = self.arm_freeze_steps
+        # zzy arm
 
     def _reward_termination(self):
         return self.reset_buf * ~self.time_out_buf
@@ -1589,7 +1684,11 @@ class NeobotBeta(VecEnv):
             self.phase_length_buf * self.dt / self.gait_cycle_time
             + self.random_gait_bias
         ) % 1.0
-
+        
+        # zzy arm 0228
+        self.traj_phase[self.stand_command] = 0
+        # zzy arm 0228
+        
         # Stance mask
         self.sin_pos[:] = torch.sin(2 * torch.pi * self.traj_phase)
         self.stance_mask[:, 0] = self.sin_pos >= 0
@@ -1700,6 +1799,33 @@ class NeobotBeta(VecEnv):
                 ] : self.cfg.asset.right_leg_idx_range[1],
             ] = 0.0
 
+            #zzy arm 
+            cmd_xy = torch.norm(self.commands[:, 0:2], dim=1)
+            cmd_yaw = torch.abs(self.commands[:, 2])
+            speed_gate = torch.clamp(cmd_xy / 0.8, 0.0, 1.0)
+            yaw_gate   = torch.clamp(cmd_yaw / 0.8, 0.0, 1.0)
+            gate = torch.clamp(speed_gate + 0.3 * yaw_gate, 0.0, 1.0)
+
+            arm_sin = self.sin_pos  # 直接用腿相位
+
+            A_sh = 0.35 * gate
+            A_el = 0.20 * gate
+            A_roll = 0.10 * gate
+
+            # 对侧摆臂：左臂=-sin，右臂=+sin（避免顺拐）
+            self.ref_action[:, self.l_shoulder_pitch_idx] = -A_sh * arm_sin
+            self.ref_action[:, self.r_shoulder_pitch_idx] =  A_sh * arm_sin
+
+            # roll 给一点反向（更自然）
+            self.ref_action[:, self.l_shoulder_roll_idx]  =  A_roll * arm_sin
+            self.ref_action[:, self.r_shoulder_roll_idx]  = -A_roll * arm_sin
+
+            # 肘：随动弯曲
+            self.ref_action[:, self.l_elbow_idx] = A_el * torch.abs(arm_sin)
+            self.ref_action[:, self.r_elbow_idx] = A_el * torch.abs(arm_sin)
+
+            #zzy arm 
+
             self.ref_dof_pos[:] = self.ref_action + self.default_dof_pos
             self.ref_action /= self.cfg.control.action_scale
 
@@ -1711,8 +1837,12 @@ class NeobotBeta(VecEnv):
             )
             self.target_feet_height *= ~self.stance_mask
 
-        # print(self.stance_mask[0])
-        # print(self.ref_action[0, :])
+        # print("cmd:", self.commands[0])
+        # print("freeze_cnt:", self.arm_freeze_cnt[0])
+        # print("ref_diff:",
+        #     self.ref_dof_pos[0, self.arm_dof_idx]
+        #     - self.default_dof_pos[0, self.arm_dof_idx])
+            
         self.cos_pos[:] = torch.cos(2 * torch.pi * self.traj_phase)
 
     def _resample_commands(self, env_ids):

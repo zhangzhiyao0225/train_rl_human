@@ -9,6 +9,22 @@ class TerrainGenerator:
         self.mesh_type = self.cfg.terrain.mesh_type
         if self.mesh_type == "plane":
             return
+        # ---- Safe parkour fallback ----
+        if not hasattr(self.cfg.terrain, "parkour"):
+            class DummyParkour:
+                enable = False
+                num_goals = 0
+                y_range = [-0.4, 0.4]
+                add_roughness = False
+                roughness_height = [0.02, 0.06]
+                downsampled_scale = 0.1
+                min_stair_height = 0.05
+                max_stair_height = 0.15
+                min_gap_size = 0.3
+                max_gap_size = 0.8
+                origin_zero_z = False
+                edge_width_thresh = 0.2
+            self.cfg.terrain.parkour = DummyParkour()
 
         # row represents level, col represents terrain type
         self.num_rows = self.cfg.terrain.num_rows

@@ -92,8 +92,8 @@ class BetaEnvConfig:
             -1.0,
             0.0,
             0.0,
-            0.25, 0.0, 0.0, 0.0,
-            -0.25, 0.0, 0.0, 0.0,
+            0.0, 0.0, 0.0, 0.0,
+            0.0, 0.0, 0.0, 0.0,
         ]
         target_feet_height = 0.056
         ankle_to_ground_distance = 0.042

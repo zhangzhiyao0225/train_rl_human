@@ -19,6 +19,7 @@ class BetaEnvConfig:
         env_spacing = 3.0  # m
         send_timeouts = True
 
+    
     class reward:
         only_positive_rewards = True
         tracking_sigma = 5.0
@@ -27,35 +28,47 @@ class BetaEnvConfig:
 
         class scales:
             # reference motion tracking
-            ref_joint_pos = 5.6  # [2.6, 5.6]
-            # feet_clearance = 1.0  # [0.3, 1.0]
-            # feet_height = 2.0
-            feet_height_mse = -2.0
-            feet_contact_number = 5.0  # [2.0, 5.0]
+            # ref_joint_pos = 5.6  # [2.6, 5.6] 
+            # feet_clearance = 3.0  # [0.3, 1.0]
+            # feet_height = 4.0
+            # feet_height_mse = -2.0
+            feet_contact_number = 3.0  # [2.0, 5.0]
             # gait
             # feet_air_time = 5.0  # [2.0, 5.0]
-            foot_slip = -0.1
-            feet_distance = 0.2
-            knee_distance = 0.2
-            stand_still = 1.5  # [2.5, 1.5]
+            # foot_slip = -0.02
+            feet_distance = 0.28
+            knee_distance = 0.28
+            stand_still = 2  # [2.5, 1.5]
             # double_fly = -5.0
             # contacttarget_feet_height
             feet_contact_force = -0.01
-            contact_low_vel = 1.0  # [5.0, 1.0]
+            contact_low_vel = 1  # [5.0, 1.0]
             # feet_vel_rate = -0.5
             # vel tracking
-            tracking_lin_vel = 1.8
-            tracking_ang_vel = 1.1
+            tracking_lin_vel = 1.5
+            tracking_ang_vel = 1.3
             vel_mismatch_exp = 0.5
             low_speed = 0.8
             track_vel_hard = 0.5
             # base pos
-            default_joint_pos = 0.5  # 1.0
-            hip_yaw_roll = 1.0
+            # default_joint_pos = 0.5  # 1.0
+            # hip_yaw_roll = 1.0
+            # waist = 2.0
+            # zzy joint
+            default_joint_pos = 0.0  # 1.0
+            hip_pitch = 0.05
+            hip_yaw = 1.5
+            hip_roll = 1.5
+            knee = 0.4
+            ankle_pitch = 0.7
+            ankle_roll = 0.7
             waist = 2.0
-            orientation = 1.0  # [2.0, 1.0]
-            base_height = 0.2  # 0.2
-            base_acc = 0.2
+            feet_stumble = -0.02
+            # zzy joint
+
+            orientation = 1.5  # [2.0, 1.0]
+            # base_height = 0.2  # 0.2
+            base_acc = 0.2   # 0.2
             # feet_rotation = 0.3
             # energy
             action_smoothness = -0.01  # [-1.5, -0.2, -0.01]
@@ -68,9 +81,9 @@ class BetaEnvConfig:
 
     class gait:
         double_support_ratio = 0.08
-        gait_cycle_time = 0.9  # 0.8  # seconds
+        gait_cycle_time = 0.8  # 0.8  # seconds
         ref_trajectory_type = "sin2"  # "sin", "sin2"
-        traj_scale = 0.20  # rad
+        traj_scale = 0.2  # 0.2 rad
         traj_scale_ratio = [
             -1.0,
             0.0,
@@ -86,7 +99,7 @@ class BetaEnvConfig:
             0.0,
             0.0,
         ]
-        target_feet_height = 0.056
+        target_feet_height = 0.06  #0.1
         ankle_to_ground_distance = 0.042
         min_ankle_dist = 0.25
         max_ankle_dist = 1.0
@@ -101,9 +114,9 @@ class BetaEnvConfig:
             # lin_vel_x = [-0.2, 0.4]
             # lin_vel_y = [-0.2, 0.2]
             # ang_vel_yaw = [-0.2, 0.2]
-            lin_vel_x = [-0.3, 0.5]
-            lin_vel_y = [-0.3, 0.3]
-            ang_vel_yaw = [-0.3, 0.3]
+            lin_vel_x = [0.0, 1.0]
+            lin_vel_y = [0, 0]
+            ang_vel_yaw = [-0.6, 0.6]
 
     class init_state:
         pos = [0.0, 0.0, 0.80]
@@ -128,9 +141,10 @@ class BetaEnvConfig:
         }
 
     class control:
-        decimation = 10
-
-        action_scale = 0.5
+        decimation = 5
+        min_delay = 0
+        max_delay = 2
+        action_scale = 0.25
         stiffness = {
             "left_hip_pitch_joint": 150,
             "left_hip_roll_joint": 150,
@@ -144,22 +158,22 @@ class BetaEnvConfig:
             "right_knee_joint": 150,
             "right_ankle_pitch_joint": 30,
             "right_ankle_roll_joint": 30,
-            "waist_joint": 200,
+            "waist_joint": 100,
         }
         damping = {
-            "left_hip_pitch_joint": 1.5,
-            "left_hip_roll_joint": 1.5,
-            "left_hip_yaw_joint": 1.0,
-            "left_knee_joint": 1.5,
-            "left_ankle_pitch_joint": 1.0,
-            "left_ankle_roll_joint": 1.0,
-            "right_hip_pitch_joint": 1.5,
-            "right_hip_roll_joint": 1.5,
-            "right_hip_yaw_joint": 1.0,
-            "right_knee_joint": 1.5,
-            "right_ankle_pitch_joint": 1.0,
-            "right_ankle_roll_joint": 1.0,
-            "waist_joint": 2.0,
+            "left_hip_pitch_joint": 3.0,
+            "left_hip_roll_joint": 3.0,
+            "left_hip_yaw_joint": 3.0,
+            "left_knee_joint": 3.0,
+            "left_ankle_pitch_joint": 2.0,
+            "left_ankle_roll_joint": 2.0,
+            "right_hip_pitch_joint": 3.0,
+            "right_hip_roll_joint": 3.0,
+            "right_hip_yaw_joint": 3.0,
+            "right_knee_joint": 3.0,
+            "right_ankle_pitch_joint": 2.0,
+            "right_ankle_roll_joint": 2.0,
+            "waist_joint": 3.0,
         }
 
     class normalization:
@@ -258,7 +272,7 @@ class BetaEnvConfig:
         # If curriculum is disabled, the last value in the range should be used
         # For instance, if we have 4 curriculum stages, the 5th value can be used as the default value
 
-        enable_terrain_curriculum = True  # False
+        enable_terrain_curriculum = True  # fasle
 
         class cur_terrain:
             max_init_terrain_level = 0
@@ -269,10 +283,17 @@ class BetaEnvConfig:
         # TODO
         enable_reward_curriculum = False
 
+        # class cur_reward:
+        #     reward_curriculum_itrs = [20000, 40000, 15000, 20000]
+        #     curriculum_reward_names = [
+        #         "ref_joint_pos",
+        #     ]
         class cur_reward:
-            reward_curriculum_itrs = [20000, 40000, 15000, 20000]
+            reward_curriculum_itrs = [20000, 40000, 60000]
             curriculum_reward_names = [
-                "ref_joint_pos",
+                "feet_clearance",
+                "feet_height",
+                "base_height_tracking",
             ]
 
     class viewer:
@@ -339,9 +360,9 @@ class BetaEnvConfig:
         torque_limit = 0.85
 
     class terrain:
-        mesh_type = "plane"  # "plane", "trimesh", "heightfield"
-        static_friction = 0.0  # 0.6
-        dynamic_friction = 0.0  # 0.6
+        mesh_type = "trimesh"  # "plane", "trimesh", "heightfield"
+        static_friction = 0.6  # 0.6
+        dynamic_friction = 0.6  # 0.6
         restitution = 0.0
 
         num_rows = 10
@@ -356,26 +377,27 @@ class BetaEnvConfig:
         platform_size = 2.5
 
         terrain_dict = {
-            "flat": 0.2,
-            "rough flat": 0.2,
-            "slope up": 0.2,
-            "slope down": 0.2,
+            "flat": 0.15,
+            "rough flat": 0.15,
+            "slope up": 0.1,
+            "slope down": 0.1,
             "rough slope up": 0.0,
             "rough slope down": 0.0,
-            "stairs up": 0.0,
-            "stairs down": 0.0,
-            "discrete": 0.2,
+            "stairs up": 0.2,
+            "stairs down": 0.2,
+            "discrete": 0.1,
             "wave": 0.0,
             "gap": 0.0,
             "pit": 0.0,
         }
+
         terrain_proportions = list(terrain_dict.values())
 
         rough_flat_range = [0.005, 0.05]  # meter
         slope_range = [0.01, 0.4]  # rad
         rough_slope_range = [0.005, 0.02]
-        stair_width_range = [0.40, 0.40]
-        stair_height_range = [0.01, 0.20]
+        stair_width_range = [0.20, 0.40]
+        stair_height_range = [0.01, 0.20]   #0.01-0.20
         discrete_height_range = [0.01, 0.05]
 
         measure_heights = False

@@ -71,6 +71,10 @@ class NeobotBeta(VecEnv):
         self.action[:] = torch.clip(actions, -self.clip_actions, self.clip_actions).to(
             self.device
         )
+
+        # Delay action
+        self.action = self.actions_delayed_buf.compute(self.action)
+
         self._render()
 
         # Run simulation
@@ -585,6 +589,13 @@ class NeobotBeta(VecEnv):
             requires_grad=False,
         )
 
+        # delayed_buffer
+        self.actions_delayed_buf = utils.DelayBuffer(
+            self.cfg.control.max_delay,
+            self.num_envs,
+            device=self.device
+            )
+
     def _create_sim(self):
         """
         Create the simulation environment.
@@ -880,6 +891,8 @@ class NeobotBeta(VecEnv):
             self.env_origins[:] = self.terrain_origins[
                 self.terrain_levels, self.terrain_types
             ]
+            print("env 0 terrain_type =", self.terrain_types[0].item())
+            print("env 0 terrain_level =", self.terrain_levels[0].item())
 
     def _load_asset(self):
         # Load and process robot asset
@@ -1341,6 +1354,19 @@ class NeobotBeta(VecEnv):
 
         # Remeber to reset the observation history buffers, which is outside the RL environment in neobot.
 
+        # set a new random delay for environments in env_ids
+        # reset delayed_buffer
+        time_lags = torch.randint(
+            low=self.cfg.control.min_delay,
+            high=self.cfg.control.max_delay + 1,
+            size=(len(env_ids),),
+            dtype=torch.int,
+            device=self.device,
+        )
+        self.actions_delayed_buf.set_time_lag(time_lags, env_ids)
+        self.actions_delayed_buf.reset(env_ids)
+
+
     def _compute_observations(self):
         self.privileged_obs_buf[:] = torch.cat(
             (
@@ -1681,7 +1707,7 @@ class NeobotBeta(VecEnv):
                 phase_value * self.cfg.gait.target_feet_height
             )
             self.target_feet_height *= ~self.stance_mask
-
+            # print(self.target_feet_height)
         # print(self.stance_mask[0])
         # print(self.ref_action[0, :])
         self.cos_pos[:] = torch.cos(2 * torch.pi * self.traj_phase)
@@ -1853,6 +1879,32 @@ class NeobotBeta(VecEnv):
         ).unsqueeze(1)
         return torch.sum((feet_contact_force - max_contact_force).clip(0, 400), dim=1)
 
+    # def _reward_default_joint_pos(self):
+    #     joint_diff = self.dof_pos - self.default_dof_pos
+    #     left_yaw_roll = joint_diff[
+    #         :, [self.hip_r_idx[0], self.hip_y_idx[0], self.ankle_r_idx[0]]
+    #     ]
+    #     right_yaw_roll = joint_diff[
+    #         :, [self.hip_r_idx[1], self.hip_y_idx[1], self.ankle_r_idx[1]]
+    #     ]
+    #     yaw_roll = torch.norm(left_yaw_roll, dim=1) + torch.norm(right_yaw_roll, dim=1)
+    #     yaw_roll = torch.clamp(yaw_roll - 0.1, 0, 50)
+
+    #     # return torch.exp(-yaw_roll * 100) - 0.01 * torch.norm(
+    #     #     joint_diff[:, [1, 2, 5, 7, 8, 11]], dim=1
+    #     # )
+        
+    #     return torch.exp(-yaw_roll * 100) - 0.01 * torch.norm(joint_diff, dim=1)
+    
+    
+    # zzy joint
+    def _reward_feet_orientation(self):
+        yaw_l = self.feet_euler_xyz[:, 0, 2]
+        yaw_r = self.feet_euler_xyz[:, 1, 2]
+
+        # 越接近0越好（脚朝前）
+        return torch.abs(yaw_l) + torch.abs(yaw_r)
+
     def _reward_default_joint_pos(self):
         joint_diff = self.dof_pos - self.default_dof_pos
         left_yaw_roll = joint_diff[
@@ -1863,25 +1915,64 @@ class NeobotBeta(VecEnv):
         ]
         yaw_roll = torch.norm(left_yaw_roll, dim=1) + torch.norm(right_yaw_roll, dim=1)
         yaw_roll = torch.clamp(yaw_roll - 0.1, 0, 50)
+
         # return torch.exp(-yaw_roll * 100) - 0.01 * torch.norm(
         #     joint_diff[:, [1, 2, 5, 7, 8, 11]], dim=1
         # )
+        
         return torch.exp(-yaw_roll * 100) - 0.01 * torch.norm(joint_diff, dim=1)
+    
+    def _reward_hip_pitch(self):
+        idx = [self.hip_p_idx[0], self.hip_p_idx[1]]
+        diff = self.dof_pos[:, idx] - self.default_dof_pos[:, idx]
+        # norm = torch.norm(diff, dim=1)
+        return -torch.norm(diff, dim=1)
+    
+    # 髋 yaw（脚尖朝向/内八外八的核心）
+    def _reward_hip_yaw(self):
+        idx = [self.hip_y_idx[0], self.hip_y_idx[1]]
+        diff = self.dof_pos[:, idx] - self.default_dof_pos[:, idx]
+        # norm = torch.norm(diff, dim=1)
+        return -torch.norm(diff, dim=1)
 
-    def _reward_hip_yaw_roll(self):
-        roll_diff = (
-            self.dof_pos[:, [*self.hip_r_idx, *self.hip_y_idx]]
-            - self.default_dof_pos[:, [*self.hip_r_idx, *self.hip_y_idx]]
-        )
-        roll_norm = torch.norm(roll_diff, dim=1)
-        return torch.exp(-roll_norm * 5) - 0.2 * roll_norm
-
+    # 髋 roll（内收/外展，腿往中间夹的核心）
+    def _reward_hip_roll(self):
+        idx = [self.hip_r_idx[0], self.hip_r_idx[1]]
+        diff = self.dof_pos[:, idx] - self.default_dof_pos[:, idx]
+        # norm = torch.norm(diff, dim=1)
+        return -torch.norm(diff, dim=1)
+    #控制 抬腿 / 步态弯曲
+    def _reward_knee(self):
+        idx = [self.knee_idx[0], self.knee_idx[1]]
+        diff = self.dof_pos[:, idx] - self.default_dof_pos[:, idx]
+        # norm = torch.norm(diff, dim=1)
+        return -torch.norm(diff, dim=1)
+    #脚抬起 / 跨步高度
+    def _reward_ankle_pitch(self):
+        idx = [self.ankle_p_idx[0], self.ankle_p_idx[1]]
+        diff = self.dof_pos[:, idx] - self.default_dof_pos[:, idx]
+        # norm = torch.norm(diff, dim=1)
+        return -torch.norm(diff, dim=1)
+    #脚内外翻
+    def _reward_ankle_roll(self):
+        idx = [self.ankle_r_idx[0], self.ankle_r_idx[1]]
+        diff = self.dof_pos[:, idx] - self.default_dof_pos[:, idx]
+        # norm = torch.norm(diff, dim=1)
+        return -torch.norm(diff, dim=1)
+    
     def _reward_waist(self):
-        roll_diff = (
-            self.dof_pos[:, self.waist_idx] - self.default_dof_pos[:, self.waist_idx]
-        )
-        roll_norm = torch.abs(roll_diff)
-        return torch.exp(-roll_norm * 100) - 1.0 * roll_norm
+        diff = self.dof_pos[:, self.waist_idx] - self.default_dof_pos[:, self.waist_idx]
+        norm = torch.abs(diff)
+        return torch.exp(-norm * 100.0) - 1.0 * norm
+    
+    def _reward_feet_stumble(self):
+        return torch.any(
+            torch.norm(self.contact_force[:, self.feet_indices, :2], dim=2)
+            > 5 * torch.abs(self.contact_force[:, self.feet_indices, 2]),
+            dim=1,
+        ).float()
+    
+    # zzy joint
 
     def _reward_base_height(self):
         measured_heights = torch.sum(
